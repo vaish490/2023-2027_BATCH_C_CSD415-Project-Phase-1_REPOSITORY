@@ -11,6 +11,9 @@ import pymupdf
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 
+import cv2
+import tempfile
+import os
 
 # ============================================================
 # Paths
@@ -329,6 +332,136 @@ def predict_image_only(image):
     return result
 
 
+
+# ============================================================
+# Video frame extraction and prediction
+# ============================================================
+
+def predict_video(video_bytes):
+
+    MAX_FRAMES = 12
+    MAX_DURATION_SECONDS = 300
+
+    # Save uploaded bytes temporarily for OpenCV
+    temp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            suffix=".mp4",
+            delete=False
+        ) as temp_file:
+            temp_file.write(video_bytes)
+            temp_path = temp_file.name
+
+        cap = cv2.VideoCapture(temp_path)
+
+        if not cap.isOpened():
+            raise ValueError("Unable to read the uploaded video.")
+
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        total_frames = int(
+            cap.get(cv2.CAP_PROP_FRAME_COUNT)
+        )
+
+        if fps <= 0 or total_frames <= 0:
+            raise ValueError("Invalid or unsupported video.")
+
+        duration = total_frames / fps
+
+        if duration > MAX_DURATION_SECONDS:
+            raise ValueError(
+                "Video duration must not exceed 60 seconds."
+            )
+
+        # Select up to 12 evenly distributed frames
+        frame_count = min(total_frames, MAX_FRAMES)
+
+        if frame_count == 1:
+            frame_indices = [0]
+        else:
+            frame_indices = [
+                round(
+                    i * (total_frames - 1) /
+                    (frame_count - 1)
+                )
+                for i in range(frame_count)
+            ]
+
+        frame_results = []
+        all_probabilities = []
+
+        for frame_number in frame_indices:
+
+            cap.set(
+                cv2.CAP_PROP_POS_FRAMES,
+                frame_number
+            )
+
+            success, frame = cap.read()
+
+            if not success:
+                continue
+
+            # OpenCV uses BGR; PIL expects RGB
+            frame = cv2.cvtColor(
+                frame,
+                cv2.COLOR_BGR2RGB
+            )
+
+            pil_image = Image.fromarray(frame)
+
+            tensor = image_transform(
+                pil_image
+            ).unsqueeze(0).to(device)
+
+            with torch.no_grad():
+
+                logits = image_model(tensor)
+
+                probabilities = torch.softmax(
+                    logits,
+                    dim=1
+                )[0]
+
+            frame_result = format_prediction(
+                probabilities
+            )
+
+            frame_result["frame_number"] = frame_number
+
+            frame_results.append(frame_result)
+
+            all_probabilities.append(
+                probabilities.detach().cpu()
+            )
+
+        cap.release()
+
+        if not all_probabilities:
+            raise ValueError(
+                "No readable frames could be extracted."
+            )
+
+        # Average the frame-level probabilities
+        average_probabilities = torch.stack(
+            all_probabilities
+        ).mean(dim=0)
+
+        result = format_prediction(
+            average_probabilities
+        )
+
+        result["mode"] = "video"
+        result["frames_analyzed"] = len(frame_results)
+        result["video_duration"] = round(duration, 2)
+        result["frame_results"] = frame_results
+
+        return result
+
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
+
 # ============================================================
 # Multimodal prediction
 # ============================================================
@@ -440,15 +573,66 @@ def root():
 
 @app.post("/predict")
 async def predict(
-
     text: str = Form(""),
-
     image: UploadFile = File(None),
-
-    pdf: UploadFile = File(None)
+    pdf: UploadFile = File(None),
+    video: UploadFile = File(None)
 ):
 
     text = text.strip()
+
+
+
+    # --------------------------------------------------------
+    # Video analysis
+    # --------------------------------------------------------
+
+    if video is not None:
+
+        # V1 supports video-only analysis
+        if text or image is not None or pdf is not None:
+            return {
+                "error": "Please analyze the video separately."
+            }
+
+        allowed_extensions = (
+            ".mp4", ".avi", ".mov", ".mkv"
+        )
+
+        filename = (video.filename or "").lower()
+
+        if not filename.endswith(allowed_extensions):
+            return {
+                "error": "Unsupported video format."
+            }
+
+        video_bytes = await video.read()
+
+        # 100 MB upload limit
+        if len(video_bytes) > 100 * 1024 * 1024:
+            return {
+                "error": "Video size must not exceed 100 MB."
+            }
+
+        if not video_bytes:
+            return {
+                "error": "The uploaded video is empty."
+            }
+
+        try:
+            return predict_video(video_bytes)
+
+        except ValueError as e:
+            return {
+                "error": str(e)
+            }
+
+        except Exception as e:
+            print("Video processing error:", e)
+
+            return {
+                "error": "Video processing failed."
+            }
 
     # --------------------------------------------------------
     # No input
