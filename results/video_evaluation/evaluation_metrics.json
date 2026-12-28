@@ -1,0 +1,19 @@
+{
+    "total_videos_evaluated": 10,
+    "total_frames_evaluated": 120,
+    "accuracy": 0.4,
+    "precision_real_class": 0.4286,
+    "recall_real_class": 0.6,
+    "f1_score_real_class": 0.5,
+    "confusion_matrix": [
+        [
+            1,
+            4
+        ],
+        [
+            2,
+            3
+        ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n        Fake       0.33      0.20      0.25         5\n        Real       0.43      0.60      0.50         5\n\n    accuracy                           0.40        10\n   macro avg       0.38      0.40      0.38        10\nweighted avg       0.38      0.40      0.38        10\n"
+}

@@ -17,26 +17,18 @@ function App() {
 
   const handleAnalyze = async () => {
   // At least one supported input is required
-  if (!text.trim() && !image && !pdf) {
-    alert("Please enter some text, choose an image, or choose a PDF.");
-    return;
-  }
+  if (!text.trim() && !image && !pdf && !video) {
+  alert("Please provide text or upload a supported file.");
+  return;
+}
 
-  // Video is not implemented yet
-  if (video) {
-    alert(
-      "Video analysis will be available after the video processing module is implemented."
-    );
-    return;
-  }
+
 
   // PDF is currently analyzed separately
-  if (pdf && (text.trim() || image)) {
-    alert(
-      "Please analyze the PDF separately without adding text or an image."
-    );
-    return;
-  }
+if (pdf && (text.trim() || image || video)) {
+  alert("Please analyze the PDF separately.");
+  return;
+}
 
   setLoading(true);
   setResult(null);
@@ -57,6 +49,10 @@ function App() {
   if (pdf) {
     formData.append("pdf", pdf);
   }
+  
+  if (video) {
+  formData.append("video", video);
+}
 
   try {
     const response = await fetch(
@@ -108,6 +104,11 @@ function App() {
     if (mode === "pdf") {
       return "PDF";
     }
+    
+    if (mode === "video") {
+      return "Video";
+    }
+
 
     return mode;
   };
@@ -458,7 +459,38 @@ function App() {
         </div>
 
       </main>
+        {result?.mode === "video" && (
+  <div className="video-analysis-details">
 
+    <h3>Video Analysis Details</h3>
+
+    <p>
+      Duration: {result.video_duration} seconds
+    </p>
+
+    <p>
+      Frames analyzed: {result.frames_analyzed}
+    </p>
+
+    <h4>Frame-level predictions</h4>
+
+    {result.frame_results?.map((frame, index) => (
+      <div key={index} className="frame-result">
+
+        <p>
+          Frame {frame.frame_number + 1}:{" "}
+          <strong>{frame.prediction}</strong>
+        </p>
+
+        <p>
+          Confidence: {frame.confidence}%
+        </p>
+
+      </div>
+    ))}
+
+  </div>
+)}
 
       {/* ================= HOW IT WORKS ================= */}
 

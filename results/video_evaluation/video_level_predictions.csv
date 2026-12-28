@@ -1,0 +1,11 @@
+video_name,actual_label,predicted_label,actual_class,predicted_class,average_fake_probability,average_real_probability,confidence,frames_evaluated,correct
+fake_01,fake,Real,0,1,34.42,65.58,65.58,12,False
+fake_02,fake,Real,0,1,33.41,66.59,66.59,12,False
+fake_03,fake,Real,0,1,35.51,64.49,64.49,12,False
+fake_04,fake,Real,0,1,38.52,61.48,61.48,12,False
+fake_05,fake,Fake,0,0,61.31,38.69,61.31,12,True
+real_01,real,Real,1,1,43.55,56.45,56.45,12,True
+real_02,real,Real,1,1,37.25,62.75,62.75,12,True
+real_03,real,Fake,1,0,73.03,26.97,73.03,12,False
+real_04,real,Fake,1,0,64.49,35.51,64.49,12,False
+real_05,real,Real,1,1,45.69,54.31,54.31,12,True
